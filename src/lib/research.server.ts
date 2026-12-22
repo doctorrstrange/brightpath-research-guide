@@ -21,7 +21,12 @@ import {
   type SourceNote,
   type Stage,
 } from "./research";
-import { SearchNotConnectedError, searchWeb } from "./search.server";
+import {
+  SearchCreditsError,
+  SearchNotConnectedError,
+  scrapePage,
+  searchWeb,
+} from "./search.server";
 
 type Db = SupabaseClient<Database>;
 type Row = Database["public"]["Tables"]["research_reports"]["Row"];
@@ -143,7 +148,10 @@ export async function retryReport(db: Db, id: string): Promise<ReportDetail | nu
 
 function friendlyError(error: unknown): string {
   if (error instanceof SearchNotConnectedError) {
-    return "Web search isn't connected yet, so the Search Agent can't look for sources.";
+    return "Web search isn't connected, so the Search Agent can't look for sources.";
+  }
+  if (error instanceof SearchCreditsError) {
+    return "Web search is out of credits for this app, so sources could not be gathered.";
   }
   if (error instanceof StageError) return error.message;
   if (error instanceof PaymentRequiredError) {
@@ -184,7 +192,7 @@ async function runStage(
 
 export function runSearchStage(db: Db, id: string): Promise<ReportDetail | null> {
   return runStage(db, id, "searching", async (row) => {
-    const found = await searchWeb(row.topic);
+    const found = await searchWeb(row.topic, MAX_SOURCES + 3);
     const sources = found.filter((s) => isPublicHttpUrl(s.url)).slice(0, MAX_SOURCES);
     if (sources.length === 0) throw new StageError("No web sources were found for this topic.");
     return { sources, status: "reading" };
@@ -228,7 +236,13 @@ async function readPage(url: string): Promise<string> {
 export function runReadStage(db: Db, id: string): Promise<ReportDetail | null> {
   return runStage(db, id, "reading", async (row) => {
     const sources = parseSources(row.sources).slice(0, MAX_SOURCES);
-    const texts = await Promise.all(sources.map((source) => readPage(source.url)));
+    // Five pages at once stays under the limit of six outbound requests.
+    const texts = await Promise.all(
+      sources.map(async (source) => {
+        const scraped = (await scrapePage(source.url)).slice(0, MAX_PAGE_CHARS);
+        return scraped || readPage(source.url);
+      }),
+    );
     const notes: SourceNote[] = sources
       .map((source, i) => ({ index: i + 1, text: (texts[i] ?? "") || source.snippet }))
       .filter((note) => note.text.trim().length > 0);

@@ -8,7 +8,7 @@ import { useState, type ReactElement } from "react";
 import { lovable } from "@/integrations/lovable-client";
 
 const buttonClass =
-  "inline-flex h-9 items-center justify-center rounded-md px-4 text-sm font-medium transition-colors disabled:opacity-50";
+  "inline-flex h-10 items-center justify-center rounded-md px-5 text-sm font-medium transition-colors disabled:opacity-50";
 
 type AuthOutcome = Promise<{ error: Error | null }>;
 
@@ -70,7 +70,7 @@ export function SignInButtons({
       {showSignUp && (
         <button
           type="button"
-          className={`${buttonClass} border border-input bg-background hover:bg-accent`}
+          className={`${buttonClass} border border-input bg-card hover:bg-accent`}
           onClick={() => {
             settle(lovable.auth.signUp(options));
           }}
@@ -113,7 +113,7 @@ export function AccountControls({
       </span>
       <button
         type="button"
-        className={`${buttonClass} border border-input bg-background hover:bg-accent`}
+        className={`${buttonClass} border border-input bg-card hover:bg-accent`}
         onClick={() => {
           const result = lovable.auth.openAccount({ locale });
           setError(result.error?.message ?? null);
